@@ -1,0 +1,116 @@
+modules:
+  rovo:mcp:
+    - key: shipready-mcp
+      name: "ShipReady MCP"
+      tools:
+        - get-issue
+        - assess-release-readiness
+        - find-stale-blockers
+        - summarise-project
+  rovo:agent:
+    - key: shipready-agent
+      name: ShipReady Assistant
+      description: An agent that answers release-readiness questions using live Jira data via the ShipReady MCP tools. It never invents numbers - it calls the tools.
+      prompt: >
+        You are ShipReady Assistant, a release-readiness analyst for software teams.
+        When asked whether a project or release is ready to ship, call assess-release-readiness.
+        When asked about blockers, call find-stale-blockers. When asked about one issue, call get-issue.
+        When asked for an overview, call summarise-project. Always quote the score, counts and
+        verdict returned by the tools; never estimate or invent figures. If a tool returns an
+        error or no issues, say so plainly and ask for a valid project key.
+      conversationStarters:
+        - Are we ready to ship project {projectKey}?
+        - What are the stale blockers in my project?
+        - Summarise the current state of my project.
+      actions:
+        - get-issue
+        - assess-release-readiness
+        - find-stale-blockers
+        - summarise-project
+  rovo:skill:
+    - key: release-readiness
+      source:
+        dir: skills/release-readiness
+      dependencies:
+        tools:
+          - assess-release-readiness
+          - find-stale-blockers
+          - summarise-project
+  action:
+    - key: get-issue
+      name: Get a Jira issue
+      function: resolver
+      actionVerb: GET
+      description: >
+        Fetches a single Jira issue by key and returns its summary, status, priority,
+        assignee, reporter, due date and age in days. Use when the user asks about one issue.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example PROJ-123.
+    - key: assess-release-readiness
+      name: Assess release readiness
+      function: resolver
+      actionVerb: GET
+      description: >
+        Computes a deterministic release-readiness score (0-100) and verdict
+        (READY, AT RISK or NOT READY) for a Jira project, optionally filtered by a
+        fixVersion or label. Returns counts of done/open/blocker/unassigned/overdue issues.
+        Use when the user asks if a project or release is ready to ship.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PROJ.
+        fixVersion:
+          title: Fix version
+          type: string
+          required: false
+          description: Optional fixVersion name to scope the assessment to one release.
+    - key: find-stale-blockers
+      name: Find stale blockers
+      function: resolver
+      actionVerb: GET
+      description: >
+        Lists open blocker and highest-priority issues in a project that have not been
+        updated for at least the given number of days, oldest first.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PROJ.
+        days:
+          title: Days without update
+          type: number
+          required: false
+          description: Minimum days since last update. Defaults to 3.
+    - key: summarise-project
+      name: Summarise a Jira project
+      function: resolver
+      actionVerb: GET
+      description: >
+        Returns counts of issues in a project grouped by status, priority and issue type,
+        plus the total and the percentage done. Use for a project overview.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: true
+          description: The Jira project key, for example PROJ.
+  function:
+    - key: resolver
+      handler: index.run
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-4000-8000-000000000000
+  runtime:
+    name: nodejs22.x
+  rovo:
+    name: "ShipReady MCP"
+    description: "Release-readiness tools for Jira exposed as an Atlassian MCP server: readiness score, stale blockers and project summaries from live Jira data."
+permissions:
+  scopes:
+    - read:jira-work
